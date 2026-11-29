@@ -63,6 +63,7 @@ const (
 	ExtKeyUsageAny ExtKeyUsage = 1 << iota
 	ExtKeyUsageServerAuth
 	ExtKeyUsageClientAuth
+	ExtKeyUsageTimeStamping
 	ExtKeyUsageOther // Any usage not above.
 )
 
@@ -76,6 +77,8 @@ type Certificate struct {
 	RawSubject              []byte // DER subject Name.
 	RawSubjectPublicKeyInfo []byte // DER SubjectPublicKeyInfo.
 	Signature               []byte // Issuer's signature over RawTBSCertificate.
+	RawSerialNumber         []byte // DER INTEGER content of the serial number.
+	RawExtKeyUsage          []byte // KeyPurposeId OIDs of the EKU extension, nil if absent.
 	// PublicKey is the RSA modulus (big-endian, no leading zeroes) or the
 	// subject public key BIT STRING of other key types.
 	PublicKey      []byte
@@ -95,6 +98,9 @@ type Certificate struct {
 	PublicKeyAlgorithm PublicKeyAlgorithm
 	KeyUsage           KeyUsage
 	ExtKeyUsage        ExtKeyUsage // Zero if absent.
+
+	KeyUsageCritical    bool
+	ExtKeyUsageCritical bool
 
 	BasicConstraintsValid bool
 	IsCA                  bool
@@ -139,6 +145,7 @@ var (
 	oidSAN               = []byte{0x55, 0x1d, 0x11}
 	oidEKUServerAuth     = []byte{0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01}
 	oidEKUClientAuth     = []byte{0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02}
+	oidEKUTimeStamping   = []byte{0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08}
 	oidEKUAny            = []byte{0x55, 0x1d, 0x25, 0x00}
 	oidAnyPolicy         = []byte{0x55, 0x1d, 0x20, 0x00}
 	asn1NULL             = []byte{0x05, 0x00}
@@ -209,6 +216,7 @@ func (c *Certificate) parse(der []byte) error {
 	if serial[0]&0x80 != 0 {
 		return errNegativeSerial
 	}
+	c.RawSerialNumber = serial
 
 	var sigAISeq cryptobyte.String
 	if !tbs.ReadASN1Element(&sigAISeq, asn1.SEQUENCE) || !sigAISeq.ReadASN1(&sigAISeq, asn1.SEQUENCE) {
@@ -702,6 +710,7 @@ func (c *Certificate) processExtension(oid []byte, critical bool, val cryptobyte
 		if !val.ReadASN1BitStringBytes(&bits, &padding) {
 			return false, errKeyUsage
 		}
+		c.KeyUsageCritical = critical
 		nbits := len(bits)*8 - int(padding)
 		for i := 0; i < 9 && i < nbits; i++ {
 			if bits[i/8]&(0x80>>(i%8)) != 0 {
@@ -809,6 +818,8 @@ func (c *Certificate) processExtension(oid []byte, critical bool, val cryptobyte
 		if seq.Empty() {
 			return false, errEmptyEKU // RFC 5280 4.2.1.12: SIZE (1..MAX).
 		}
+		c.RawExtKeyUsage = seq
+		c.ExtKeyUsageCritical = critical
 		for !seq.Empty() {
 			var eku []byte
 			if !seq.ReadASN1ObjectIdentifierBytes(&eku) {
@@ -821,6 +832,8 @@ func (c *Certificate) processExtension(oid []byte, critical bool, val cryptobyte
 				c.ExtKeyUsage |= ExtKeyUsageServerAuth
 			case bytes.Equal(eku, oidEKUClientAuth):
 				c.ExtKeyUsage |= ExtKeyUsageClientAuth
+			case bytes.Equal(eku, oidEKUTimeStamping):
+				c.ExtKeyUsage |= ExtKeyUsageTimeStamping
 			default:
 				c.ExtKeyUsage |= ExtKeyUsageOther
 			}

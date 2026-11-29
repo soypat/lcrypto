@@ -12,6 +12,7 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"io/fs"
+	"math/big"
 	"net"
 	"net/url"
 	"runtime"
@@ -70,6 +71,13 @@ func parseCorpus(t testing.TB) [][]byte {
 					{Id: asn1.ObjectIdentifier{2, 5, 29, 54}, Value: []byte{2, 1, 1}},
 				}
 				c.BasicConstraintsValid = false
+			},
+			func(c *x509.Certificate) {
+				c.SerialNumber = new(big.Int).Lsh(big.NewInt(0xff), 150)
+				c.ExtraExtensions = []pkix.Extension{ekuExt(t, true, asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 8})}
+			},
+			func(c *x509.Certificate) {
+				c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageTimeStamping}
 			},
 		}
 		for i, edit := range edits {
@@ -213,6 +221,16 @@ func compareParse(der []byte) string {
 	check("NameConstraints", !c.NameConstraints || std.PermittedDNSDomainsCritical || hasExt(std, 30))
 	check("RequireExplicitPolicy", c.RequireExplicitPolicy == (std.RequireExplicitPolicy > 0 || std.RequireExplicitPolicyZero))
 	check("ExtKeyUsage", c.ExtKeyUsage == ekuOf(std))
+	check("RawSerialNumber", bytes.Equal(c.RawSerialNumber, serialOf(std)))
+	ku, hasKU := extOf(std, 15)
+	check("KeyUsageCritical", c.KeyUsageCritical == (hasKU && ku.Critical))
+	eku, hasEKU := extOf(std, 37)
+	check("ExtKeyUsageCritical", c.ExtKeyUsageCritical == (hasEKU && eku.Critical))
+	var ekuSeq asn1.RawValue
+	if hasEKU {
+		asn1.Unmarshal(eku.Value, &ekuSeq)
+	}
+	check("RawExtKeyUsage", bytes.Equal(c.RawExtKeyUsage, ekuSeq.Bytes) && (c.RawExtKeyUsage == nil) == !hasEKU)
 	check("SignatureAlgorithm", c.SignatureAlgorithm == sigAlgOf(std.SignatureAlgorithm))
 	switch k := std.PublicKey.(type) {
 	case *rsa.PublicKey:
@@ -233,12 +251,39 @@ func compareParse(der []byte) string {
 }
 
 func hasExt(c *x509.Certificate, id int) bool {
+	_, ok := extOf(c, id)
+	return ok
+}
+
+func extOf(c *x509.Certificate, id int) (pkix.Extension, bool) {
 	for _, e := range c.Extensions {
 		if e.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, id}) {
-			return true
+			return e, true
 		}
 	}
-	return false
+	return pkix.Extension{}, false
+}
+
+// serialOf returns the DER INTEGER content of c's serial number.
+func serialOf(c *x509.Certificate) []byte {
+	der, err := asn1.Marshal(c.SerialNumber)
+	if err != nil {
+		return nil
+	}
+	var v asn1.RawValue
+	if _, err := asn1.Unmarshal(der, &v); err != nil {
+		return nil
+	}
+	return v.Bytes
+}
+
+func ekuExt(t testing.TB, critical bool, oids ...asn1.ObjectIdentifier) pkix.Extension {
+	t.Helper()
+	v, err := asn1.Marshal(oids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pkix.Extension{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Critical: critical, Value: v}
 }
 
 func ekuOf(c *x509.Certificate) lx509.ExtKeyUsage {
@@ -251,6 +296,8 @@ func ekuOf(c *x509.Certificate) lx509.ExtKeyUsage {
 			u |= lx509.ExtKeyUsageServerAuth
 		case x509.ExtKeyUsageClientAuth:
 			u |= lx509.ExtKeyUsageClientAuth
+		case x509.ExtKeyUsageTimeStamping:
+			u |= lx509.ExtKeyUsageTimeStamping
 		default:
 			u |= lx509.ExtKeyUsageOther
 		}
@@ -493,4 +540,53 @@ func extendDER(t *testing.T, der []byte, path []int, extra []byte) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestParseUsageFields(t *testing.T) {
+	p := &pki{t: t}
+	tsa := asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 8}
+	private := asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 99999, 1}
+	for _, tc := range []struct {
+		name     string
+		critical bool
+		oids     []asn1.ObjectIdentifier
+		want     lx509.ExtKeyUsage
+	}{
+		{"time stamping", true, []asn1.ObjectIdentifier{tsa}, lx509.ExtKeyUsageTimeStamping},
+		{"client and private", false, []asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 2}, private}, lx509.ExtKeyUsageClientAuth | lx509.ExtKeyUsageOther},
+	} {
+		ext := ekuExt(t, tc.critical, tc.oids...)
+		der := p.issue("ec", "leaf", false, nil, func(c *x509.Certificate) {
+			c.SerialNumber = big.NewInt(0x80)
+			c.ExtraExtensions = []pkix.Extension{ext}
+		}).DER
+		var c lx509.Certificate
+		if err := c.Parse(der); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(c.RawSerialNumber, []byte{0x00, 0x80}) {
+			t.Errorf("%s: RawSerialNumber = %x", tc.name, c.RawSerialNumber)
+		}
+		if c.ExtKeyUsage != tc.want || c.ExtKeyUsageCritical != tc.critical {
+			t.Errorf("%s: ExtKeyUsage = %v critical %v", tc.name, c.ExtKeyUsage, c.ExtKeyUsageCritical)
+		}
+		if !bytes.Equal(c.RawExtKeyUsage, ext.Value[2:]) {
+			t.Errorf("%s: RawExtKeyUsage = %x", tc.name, c.RawExtKeyUsage)
+		}
+		if !c.KeyUsageCritical {
+			t.Errorf("%s: KeyUsageCritical false", tc.name)
+		}
+		if diff := compareParse(der); diff != "" {
+			t.Errorf("%s: %s", tc.name, diff)
+		}
+	}
+
+	der := p.issue("ec", "no EKU", false, nil, func(c *x509.Certificate) { c.ExtKeyUsage = nil }).DER
+	var c lx509.Certificate
+	if err := c.Parse(der); err != nil {
+		t.Fatal(err)
+	}
+	if c.RawExtKeyUsage != nil || c.ExtKeyUsageCritical {
+		t.Errorf("no EKU: RawExtKeyUsage = %x critical %v", c.RawExtKeyUsage, c.ExtKeyUsageCritical)
+	}
 }
