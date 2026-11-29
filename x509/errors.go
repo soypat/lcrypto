@@ -50,6 +50,7 @@ const (
 	errNoCredential // x509: Credential has no key
 	errSignScheme   // x509: signature scheme not offered by the Credential
 	errSigners      // x509: CredentialConfig.Signers empty, nil, duplicate or unsupported
+	errMarshalKey   // x509: key algorithm or size unsupported for marshaling
 
 	// Certificate.Parse.
 	errMalformedCert         // x509: malformed certificate
@@ -130,7 +131,7 @@ func (err errX509) Alert() uint8 {
 	case errNoCerts:
 		return 116 // certificate_required
 	case errNoRoots, errNotConfigured, errNoClock, errRootParse, errLimit, errIndex, errNoName, errCertView, errAlgorithms,
-		errKeyDER, errKeyCurve, errKeyPublic, errLeafKey, errNoCredential, errSignScheme, errSigners:
+		errKeyDER, errKeyCurve, errKeyPublic, errLeafKey, errNoCredential, errSignScheme, errSigners, errMarshalKey:
 		return 80 // internal_error
 	}
 	return 42 // bad_certificate

@@ -48,6 +48,10 @@ var (
 	cs     [p256.ShareSize]byte
 	ss     [p256.ShareSize]byte
 	shared [2][p256.SharedSize]byte
+
+	p256Key    ecdsa.P256Signer
+	privateKey [32]byte
+	keyDER     [160]byte
 )
 
 // counter is a deterministic entropy source; real firmware reads a TRNG.
@@ -110,6 +114,16 @@ func main() {
 	pub, _ := edSigner.PublicKey()
 	println(edVerifier.Verify(pub, modulus[:], sigBuf[:ed25519.SignatureSize]) == nil)
 	edSigner.Zeroize()
+	// A generated P-256 key written as SEC 1, PKCS #8 and SPKI.
+	println(ecdsa.GenerateP256(&privateKey, &rand) == nil, p256Key.SetKey(privateKey[:]) == nil)
+	pub, _ = p256Key.PublicKey()
+	n, err = x509.MarshalSEC1PrivateKey(keyDER[:], x509.ECDSAP256, privateKey[:], pub)
+	println(n, err == nil)
+	n, err = x509.MarshalPKCS8PrivateKey(keyDER[:], x509.ECDSAP256, privateKey[:], pub)
+	println(n, err == nil)
+	n, err = x509.MarshalSubjectPublicKeyInfo(keyDER[:], x509.ECDSAP256, pub)
+	println(n, err == nil)
+	p256Key.Zeroize()
 }
 
 // nanotime is a fixed wall clock: 2023-11-14.

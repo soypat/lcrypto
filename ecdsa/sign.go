@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/soypat/lcrypto/internal/std/ecdh"
 	"github.com/soypat/lcrypto/internal/std/nistec"
 )
 
@@ -12,7 +13,30 @@ const (
 	P384SignatureMaxSize = 104 // Largest ASN.1 DER P-384 signature.
 )
 
-var errDetHash = errors.New("ecdsa: deterministic signing needs a SHA-256, SHA-384 or SHA-512 digest")
+// maxDraws bounds rejection sampling of a private key. A P-256 draw is rejected
+// with probability about 2⁻³², so hitting the bound means rand is broken.
+const maxDraws = 8
+
+var (
+	errDetHash = errors.New("ecdsa: deterministic signing needs a SHA-256, SHA-384 or SHA-512 digest")
+	errBadRand = errors.New("ecdsa: rand produced no valid private key")
+)
+
+// GenerateP256 writes a new P-256 private scalar in [1, n-1] to d, drawn from
+// rand by rejection sampling as in FIPS 186-5 A.2.2. On error d is zeroed.
+func GenerateP256(d *[32]byte, rand io.Reader) error {
+	for range maxDraws {
+		if _, err := io.ReadFull(rand, d[:]); err != nil {
+			clear(d[:])
+			return err
+		}
+		if ecdh.ValidP256PrivateKey(d[:]) {
+			return nil
+		}
+	}
+	clear(d[:])
+	return errBadRand
+}
 
 // P256Signer signs with a P-256 private key, as crypto/ecdsa does:
 //
