@@ -108,6 +108,7 @@ func TestMarshalECKeyArgs(t *testing.T) {
 		{"Ed25519", lx509.Ed25519, d, pub},
 		{"P-384 sizes", lx509.ECDSAP384, d, pub},
 		{"short d", lx509.ECDSAP256, d[1:], pub},
+		{"nil d", lx509.ECDSAP256, nil, pub},
 		{"compressed", lx509.ECDSAP256, d, append([]byte{2}, pub[1:33]...)},
 		{"not uncompressed", lx509.ECDSAP256, d, append([]byte{5}, pub[1:]...)},
 	} {
@@ -117,7 +118,7 @@ func TestMarshalECKeyArgs(t *testing.T) {
 		if _, err := lx509.MarshalPKCS8PrivateKey(dst, c.alg, c.d, c.pub); err == nil {
 			t.Errorf("%s: PKCS8 accepted", c.name)
 		}
-		if c.name != "short d" {
+		if c.name != "short d" && c.name != "nil d" {
 			if _, err := lx509.MarshalSubjectPublicKeyInfo(dst, c.alg, c.pub); err == nil {
 				t.Errorf("%s: SPKI accepted", c.name)
 			}

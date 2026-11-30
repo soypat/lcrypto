@@ -13,9 +13,12 @@ import (
 // bytes. pub is not checked against d. If dst is too short it writes nothing
 // and returns the length needed with [io.ErrShortBuffer].
 func MarshalSEC1PrivateKey(dst []byte, alg PublicKeyAlgorithm, d, pub []byte) (int, error) {
-	curve, err := checkECKey(alg, d, pub)
+	curve, size, err := checkECKey(alg, pub)
 	if err != nil {
 		return 0, err
+	}
+	if len(d) != size {
+		return 0, errMarshalKey
 	}
 	return keyDER{keySEC1, curve, d, pub}.marshal(dst)
 }
@@ -24,9 +27,12 @@ func MarshalSEC1PrivateKey(dst []byte, alg PublicKeyAlgorithm, d, pub []byte) (i
 // SEC 1 key of [MarshalSEC1PrivateKey] without its curve, which the algorithm
 // identifier holds, as crypto/x509's MarshalPKCS8PrivateKey does.
 func MarshalPKCS8PrivateKey(dst []byte, alg PublicKeyAlgorithm, d, pub []byte) (int, error) {
-	curve, err := checkECKey(alg, d, pub)
+	curve, size, err := checkECKey(alg, pub)
 	if err != nil {
 		return 0, err
+	}
+	if len(d) != size {
+		return 0, errMarshalKey
 	}
 	return keyDER{keyPKCS8, curve, d, pub}.marshal(dst)
 }
@@ -35,7 +41,7 @@ func MarshalPKCS8PrivateKey(dst []byte, alg PublicKeyAlgorithm, d, pub []byte) (
 // uncompressed point pub, as crypto/x509's MarshalPKIXPublicKey does. alg is
 // ECDSAP256 or ECDSAP384.
 func MarshalSubjectPublicKeyInfo(dst []byte, alg PublicKeyAlgorithm, pub []byte) (int, error) {
-	curve, err := checkECKey(alg, nil, pub)
+	curve, _, err := checkECKey(alg, pub)
 	if err != nil {
 		return 0, err
 	}
@@ -83,9 +89,8 @@ func (k keyDER) build(b *cryptobyte.FixedBuilder) {
 	}
 }
 
-// checkECKey returns the curve OID of alg after checking the sizes of d, if
-// not nil, and pub.
-func checkECKey(alg PublicKeyAlgorithm, d, pub []byte) ([]byte, error) {
+// checkECKey returns the curve OID and scalar size of alg after checking pub.
+func checkECKey(alg PublicKeyAlgorithm, pub []byte) ([]byte, int, error) {
 	var curve []byte
 	var size int
 	switch alg {
@@ -94,12 +99,12 @@ func checkECKey(alg PublicKeyAlgorithm, d, pub []byte) ([]byte, error) {
 	case ECDSAP384:
 		curve, size = oidCurveP384, 48
 	default:
-		return nil, errMarshalKey
+		return nil, 0, errMarshalKey
 	}
-	if d != nil && len(d) != size || len(pub) != 1+2*size || pub[0] != 4 {
-		return nil, errMarshalKey
+	if len(pub) != 1+2*size || pub[0] != 4 {
+		return nil, 0, errMarshalKey
 	}
-	return curve, nil
+	return curve, size, nil
 }
 
 // addECPrivateKey adds an ECPrivateKey, with parameters if curve is not nil.
