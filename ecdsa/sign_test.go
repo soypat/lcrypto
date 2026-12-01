@@ -210,3 +210,46 @@ func TestSignErrors(t *testing.T) {
 type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("no entropy") }
+
+func TestGenerateP256(t *testing.T) {
+	n := elliptic.P256().Params().N.FillBytes(make([]byte, 32))
+	valid := bytes.Repeat([]byte{0x42}, 32)
+	var d [32]byte
+	stream := bytes.Join([][]byte{n, make([]byte, 32), valid}, nil)
+	if err := GenerateP256(&d, bytes.NewReader(stream)); err != nil {
+		t.Fatal(err)
+	}
+	lcryptotest.Equal(t, "d", d[:], valid)
+
+	nMinus1 := new(big.Int).Sub(elliptic.P256().Params().N, big.NewInt(1)).FillBytes(make([]byte, 32))
+	if err := GenerateP256(&d, bytes.NewReader(nMinus1)); err != nil {
+		t.Fatal(err)
+	}
+	lcryptotest.Equal(t, "n-1", d[:], nMinus1)
+
+	if err := GenerateP256(&d, bytes.NewReader(bytes.Repeat(n, maxDraws))); err != errBadRand {
+		t.Errorf("only n: err = %v", err)
+	}
+	if d != [32]byte{} {
+		t.Error("d not zeroed after errBadRand")
+	}
+	d[0] = 1
+	if err := GenerateP256(&d, bytes.NewReader(valid[:16])); err == nil {
+		t.Error("short rand accepted")
+	}
+	if d != [32]byte{} {
+		t.Error("d not zeroed after a read error")
+	}
+
+	var s P256Signer
+	if err := GenerateP256(&d, lcryptotest.NewRand(7)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetKey(d[:]); err != nil {
+		t.Fatal(err)
+	}
+	r := lcryptotest.NewRand(8)
+	if allocs := testing.AllocsPerRun(10, func() { GenerateP256(&d, r) }); allocs != 0 {
+		t.Errorf("GenerateP256 allocated %v times", allocs)
+	}
+}
