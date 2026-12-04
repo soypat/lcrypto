@@ -1,7 +1,5 @@
 // Command picosmokepq exercises the post-quantum lcrypto key exchanges so that
 // TinyGo's -print-allocs reports each heap allocation site reachable from them.
-// ML-KEM works on 512 byte polynomials by value: it needs -stack-size=16KB, at
-// which TinyGo keeps allocations of up to 1 KiB on the stack.
 package main
 
 import (

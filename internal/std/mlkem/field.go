@@ -128,17 +128,21 @@ func decompress(y uint16, d uint8) fieldElement {
 type ringElement [n]fieldElement
 
 // polyAdd adds two ringElements or nttElements.
-func polyAdd[T ~[n]fieldElement](a, b T) (s T) {
-	for i := range s {
-		s[i] = fieldAdd(a[i], b[i])
+//
+//go:noinline
+func polyAdd[T ~[n]fieldElement](s, a, b *T) *T {
+	for i := range *s {
+		(*s)[i] = fieldAdd((*a)[i], (*b)[i])
 	}
 	return s
 }
 
 // polySub subtracts two ringElements or nttElements.
-func polySub[T ~[n]fieldElement](a, b T) (s T) {
-	for i := range s {
-		s[i] = fieldSub(a[i], b[i])
+//
+//go:noinline
+func polySub[T ~[n]fieldElement](s, a, b *T) *T {
+	for i := range *s {
+		(*s)[i] = fieldSub((*a)[i], (*b)[i])
 	}
 	return s
 }
@@ -146,10 +150,10 @@ func polySub[T ~[n]fieldElement](a, b T) (s T) {
 // polyByteEncode appends the 384-byte encoding of f to b.
 //
 // It implements ByteEncode₁₂, according to FIPS 203, Algorithm 5.
-func polyByteEncode[T ~[n]fieldElement](b []byte, f T) []byte {
+func polyByteEncode[T ~[n]fieldElement](b []byte, f *T) []byte {
 	out, B := sliceForAppend(b, encodingSize12)
 	for i := 0; i < n; i += 2 {
-		x := uint32(f[i]) | uint32(f[i+1])<<12
+		x := uint32((*f)[i]) | uint32((*f)[i+1])<<12
 		B[0] = uint8(x)
 		B[1] = uint8(x >> 8)
 		B[2] = uint8(x >> 16)
@@ -163,20 +167,19 @@ func polyByteEncode[T ~[n]fieldElement](b []byte, f T) []byte {
 // step of ML-KEM Encapsulation.
 //
 // It implements ByteDecode₁₂, according to FIPS 203, Algorithm 6.
-func polyByteDecode[T ~[n]fieldElement](b []byte) (T, error) {
+func polyByteDecode[T ~[n]fieldElement](f *T, b []byte) (*T, error) {
 	if len(b) != encodingSize12 {
-		return T{}, errInvalidEncodingLength
+		return nil, errInvalidEncodingLength
 	}
-	var f T
 	for i := 0; i < n; i += 2 {
 		d := uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16
 		const mask12 = 0b1111_1111_1111
 		var err error
-		if f[i], err = fieldCheckReduced(uint16(d & mask12)); err != nil {
-			return T{}, errInvalidPolynomialEncoding
+		if (*f)[i], err = fieldCheckReduced(uint16(d & mask12)); err != nil {
+			return nil, errInvalidPolynomialEncoding
 		}
-		if f[i+1], err = fieldCheckReduced(uint16(d >> 12)); err != nil {
-			return T{}, errInvalidPolynomialEncoding
+		if (*f)[i+1], err = fieldCheckReduced(uint16(d >> 12)); err != nil {
+			return nil, errInvalidPolynomialEncoding
 		}
 		b = b[3:]
 	}
@@ -203,7 +206,7 @@ func sliceForAppend(in []byte, n int) (head, tail []byte) {
 //
 // It implements Compress₁, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode₁, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode1(s []byte, f ringElement) []byte {
+func ringCompressAndEncode1(s []byte, f *ringElement) []byte {
 	s, b := sliceForAppend(s, encodingSize1)
 	clear(b)
 	for i := range f {
@@ -217,8 +220,7 @@ func ringCompressAndEncode1(s []byte, f ringElement) []byte {
 //
 // It implements ByteDecode₁, according to FIPS 203, Algorithm 6,
 // followed by Decompress₁, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress1(b *[encodingSize1]byte) ringElement {
-	var f ringElement
+func ringDecodeAndDecompress1(f *ringElement, b *[encodingSize1]byte) *ringElement {
 	for i := range f {
 		b_i := b[i/8] >> (i % 8) & 1
 		const halfQ = (q + 1) / 2        // ⌈q/2⌋, rounded up per FIPS 203, Section 2.3
@@ -232,7 +234,7 @@ func ringDecodeAndDecompress1(b *[encodingSize1]byte) ringElement {
 //
 // It implements Compress₄, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode₄, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode4(s []byte, f ringElement) []byte {
+func ringCompressAndEncode4(s []byte, f *ringElement) []byte {
 	s, b := sliceForAppend(s, encodingSize4)
 	for i := 0; i < n; i += 2 {
 		b[i/2] = uint8(compress(f[i], 4) | compress(f[i+1], 4)<<4)
@@ -245,8 +247,7 @@ func ringCompressAndEncode4(s []byte, f ringElement) []byte {
 //
 // It implements ByteDecode₄, according to FIPS 203, Algorithm 6,
 // followed by Decompress₄, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress4(b *[encodingSize4]byte) ringElement {
-	var f ringElement
+func ringDecodeAndDecompress4(f *ringElement, b *[encodingSize4]byte) *ringElement {
 	for i := 0; i < n; i += 2 {
 		f[i] = fieldElement(decompress(uint16(b[i/2]&0b1111), 4))
 		f[i+1] = fieldElement(decompress(uint16(b[i/2]>>4), 4))
@@ -259,7 +260,7 @@ func ringDecodeAndDecompress4(b *[encodingSize4]byte) ringElement {
 //
 // It implements Compress₁₀, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode₁₀, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode10(s []byte, f ringElement) []byte {
+func ringCompressAndEncode10(s []byte, f *ringElement) []byte {
 	s, b := sliceForAppend(s, encodingSize10)
 	for i := 0; i < n; i += 4 {
 		var x uint64
@@ -282,9 +283,8 @@ func ringCompressAndEncode10(s []byte, f ringElement) []byte {
 //
 // It implements ByteDecode₁₀, according to FIPS 203, Algorithm 6,
 // followed by Decompress₁₀, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress10(bb *[encodingSize10]byte) ringElement {
+func ringDecodeAndDecompress10(f *ringElement, bb *[encodingSize10]byte) *ringElement {
 	b := bb[:]
-	var f ringElement
 	for i := 0; i < n; i += 4 {
 		x := uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 | uint64(b[4])<<32
 		b = b[5:]
@@ -301,7 +301,7 @@ func ringDecodeAndDecompress10(bb *[encodingSize10]byte) ringElement {
 //
 // It implements Compress, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode(s []byte, f ringElement, d uint8) []byte {
+func ringCompressAndEncode(s []byte, f *ringElement, d uint8) []byte {
 	var b byte
 	var bIdx uint8
 	for i := 0; i < n; i++ {
@@ -330,8 +330,7 @@ func ringCompressAndEncode(s []byte, f ringElement, d uint8) []byte {
 //
 // It implements ByteDecode, according to FIPS 203, Algorithm 6,
 // followed by Decompress, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress(b []byte, d uint8) ringElement {
-	var f ringElement
+func ringDecodeAndDecompress(f *ringElement, b []byte, d uint8) *ringElement {
 	var bIdx uint8
 	for i := 0; i < n; i++ {
 		var c uint16
@@ -360,7 +359,7 @@ func ringDecodeAndDecompress(b []byte, d uint8) ringElement {
 //
 // It implements Compress₅, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode₅, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode5(s []byte, f ringElement) []byte {
+func ringCompressAndEncode5(s []byte, f *ringElement) []byte {
 	return ringCompressAndEncode(s, f, 5)
 }
 
@@ -369,8 +368,8 @@ func ringCompressAndEncode5(s []byte, f ringElement) []byte {
 //
 // It implements ByteDecode₅, according to FIPS 203, Algorithm 6,
 // followed by Decompress₅, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress5(bb *[encodingSize5]byte) ringElement {
-	return ringDecodeAndDecompress(bb[:], 5)
+func ringDecodeAndDecompress5(f *ringElement, bb *[encodingSize5]byte) *ringElement {
+	return ringDecodeAndDecompress(f, bb[:], 5)
 }
 
 // ringCompressAndEncode11 appends a 352-byte encoding of a ring element to s,
@@ -378,7 +377,7 @@ func ringDecodeAndDecompress5(bb *[encodingSize5]byte) ringElement {
 //
 // It implements Compress₁₁, according to FIPS 203, Definition 4.7,
 // followed by ByteEncode₁₁, according to FIPS 203, Algorithm 5.
-func ringCompressAndEncode11(s []byte, f ringElement) []byte {
+func ringCompressAndEncode11(s []byte, f *ringElement) []byte {
 	return ringCompressAndEncode(s, f, 11)
 }
 
@@ -387,14 +386,16 @@ func ringCompressAndEncode11(s []byte, f ringElement) []byte {
 //
 // It implements ByteDecode₁₁, according to FIPS 203, Algorithm 6,
 // followed by Decompress₁₁, according to FIPS 203, Definition 4.8.
-func ringDecodeAndDecompress11(bb *[encodingSize11]byte) ringElement {
-	return ringDecodeAndDecompress(bb[:], 11)
+func ringDecodeAndDecompress11(f *ringElement, bb *[encodingSize11]byte) *ringElement {
+	return ringDecodeAndDecompress(f, bb[:], 11)
 }
 
 // samplePolyCBD draws a ringElement from the special Dη distribution given a
 // stream of random bytes generated by the PRF function, according to FIPS 203,
 // Algorithm 8 and Definition 4.3.
-func samplePolyCBD(s []byte, b byte) ringElement {
+//
+//go:noinline
+func samplePolyCBD(f *ringElement, s []byte, b byte) *ringElement {
 	var prfObj sha3.SHAKE
 	prf := sha3.NewShake256Into(&prfObj)
 	prf.Write(s)
@@ -406,7 +407,6 @@ func samplePolyCBD(s []byte, b byte) ringElement {
 	// SamplePolyCBD simply draws four (2η) bits for each coefficient, and adds
 	// the first two and subtracts the last two.
 
-	var f ringElement
 	for i := 0; i < n; i += 2 {
 		b := B[i/2]
 		b_7, b_6, b_5, b_4 := b>>7, b>>6&1, b>>5&1, b>>4&1
@@ -425,17 +425,18 @@ type nttElement [n]fieldElement
 // FIPS 203, Appendix A (with negative values reduced to positive).
 var gammas = [128]fieldElement{17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229, 1409, 1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279, 1703, 1626, 1651, 1678, 2789, 540, 1789, 1540, 1847, 1482, 952, 2377, 1461, 1868, 2687, 642, 939, 2390, 2308, 1021, 2437, 892, 2388, 941, 733, 2596, 2337, 992, 268, 3061, 641, 2688, 1584, 1745, 2298, 1031, 2037, 1292, 3220, 109, 375, 2954, 2549, 780, 2090, 1239, 1645, 1684, 1063, 2266, 319, 3010, 2773, 556, 757, 2572, 2099, 1230, 561, 2768, 2466, 863, 2594, 735, 2804, 525, 1092, 2237, 403, 2926, 1026, 2303, 1143, 2186, 2150, 1179, 2775, 554, 886, 2443, 1722, 1607, 1212, 2117, 1874, 1455, 1029, 2300, 2110, 1219, 2935, 394, 885, 2444, 2154, 1175}
 
-// nttMul multiplies two nttElements.
+// nttMulAdd multiplies two nttElements and adds the product to h.
 //
 // It implements MultiplyNTTs, according to FIPS 203, Algorithm 11.
-func nttMul(f, g nttElement) nttElement {
-	var h nttElement
+//
+//go:noinline
+func nttMulAdd(h, f, g *nttElement) *nttElement { // lcryptogen: patch
 	// We use i += 2 for bounds check elimination. See https://go.dev/issue/66826.
 	for i := 0; i < 256; i += 2 {
 		a0, a1 := f[i], f[i+1]
 		b0, b1 := g[i], g[i+1]
-		h[i] = fieldAddMul(a0, b0, fieldMul(a1, b1), gammas[i/2])
-		h[i+1] = fieldAddMul(a0, b1, a1, b0)
+		h[i] = fieldAdd(h[i], fieldAddMul(a0, b0, fieldMul(a1, b1), gammas[i/2])) // lcryptogen: patch
+		h[i+1] = fieldAdd(h[i+1], fieldAddMul(a0, b1, a1, b0))                    // lcryptogen: patch
 	}
 	return h
 }
@@ -447,7 +448,9 @@ var zetas = [128]fieldElement{1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1
 // ntt maps a ringElement to its nttElement representation.
 //
 // It implements NTT, according to FIPS 203, Algorithm 9.
-func ntt(f ringElement) nttElement {
+//
+//go:noinline
+func ntt(f *ringElement) *nttElement {
 	k := 1
 	for len := 128; len >= 2; len /= 2 {
 		for start := 0; start < 256; start += 2 * len {
@@ -462,13 +465,15 @@ func ntt(f ringElement) nttElement {
 			}
 		}
 	}
-	return nttElement(f)
+	return (*nttElement)(f)
 }
 
 // inverseNTT maps a nttElement back to the ringElement it represents.
 //
 // It implements NTT⁻¹, according to FIPS 203, Algorithm 10.
-func inverseNTT(f nttElement) ringElement {
+//
+//go:noinline
+func inverseNTT(f *nttElement) *ringElement {
 	k := 127
 	for len := 2; len <= 128; len *= 2 {
 		for start := 0; start < 256; start += 2 * len {
@@ -486,13 +491,15 @@ func inverseNTT(f nttElement) ringElement {
 	for i := range f {
 		f[i] = fieldMul(f[i], 3303) // 3303 = 128⁻¹ mod q
 	}
-	return ringElement(f)
+	return (*ringElement)(f)
 }
 
 // sampleNTT draws a uniformly random nttElement from a stream of uniformly
 // random bytes generated by the XOF function, according to FIPS 203,
 // Algorithm 7.
-func sampleNTT(rho []byte, ii, jj byte) nttElement {
+//
+//go:noinline
+func sampleNTT(a *nttElement, rho []byte, ii, jj byte) *nttElement {
 	var BObj sha3.SHAKE
 	B := sha3.NewShake128Into(&BObj)
 	B.Write(rho)
@@ -522,7 +529,6 @@ func sampleNTT(rho []byte, ii, jj byte) nttElement {
 	// bits (dropped with a mask) and the leftmost bits are the least
 	// significant bits (dropped with a right shift).
 
-	var a nttElement
 	var j int        // index into a
 	var buf [24]byte // buffered reads from B
 	off := len(buf)  // index into buf, starts in a "buffer fully consumed" state

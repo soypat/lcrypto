@@ -283,6 +283,20 @@ func genPackage(ts *typedState, root string, spec *pkgSpec, out map[string][]byt
 	if err := ts.valueFields(ps, jobs); err != nil {
 		return err
 	}
+	if err := ts.byRef(ps, jobs); err != nil {
+		return err
+	}
+	noInlineHits := map[string]int{}
+	for _, job := range jobs {
+		if err := markNoInline(spec, job, noInlineHits); err != nil {
+			return err
+		}
+	}
+	for _, name := range spec.NoInline {
+		if noInlineHits[name] == 0 {
+			return fmt.Errorf("NoInline %q matched nothing", name)
+		}
+	}
 	jobs, err = ts.typedRules(root, ps, jobs)
 	if err != nil {
 		return err

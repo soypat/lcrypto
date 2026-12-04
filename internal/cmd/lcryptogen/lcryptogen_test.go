@@ -69,14 +69,13 @@ func TestUpToDate(t *testing.T) {
 
 // TestTinyGoAllocs builds the smoke programs in testdata for a microcontroller and
 // fails on any heap allocation site in lcrypto except sliceForAppend growing a
-// short dst, which callers avoid by passing enough capacity. ML-KEM is built with
-// the 16 KiB stack it documents; everything else with the target default.
+// short dst, which callers avoid by passing enough capacity.
 func TestTinyGoAllocs(t *testing.T) {
 	t.Run("classical", func(t *testing.T) { tinygoAllocs(t, "picosmoke") })
-	t.Run("pq", func(t *testing.T) { tinygoAllocs(t, "picosmokepq", "-stack-size=16KB") })
+	t.Run("pq", func(t *testing.T) { tinygoAllocs(t, "picosmokepq") })
 }
 
-func tinygoAllocs(t *testing.T, prog string, flags ...string) {
+func tinygoAllocs(t *testing.T, prog string) {
 	testenv.SkipIfTinyGo(t, "os/exec cannot set a working directory")
 	if testing.Short() {
 		t.Skip("slow")
@@ -88,8 +87,8 @@ func tinygoAllocs(t *testing.T, prog string, flags ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := append([]string{"build", "-o", filepath.Join(t.TempDir(), "smoke.elf"), "-target=pico", "-print-allocs=" + modulePath}, flags...)
-	cmd := exec.Command("tinygo", append(args, "./internal/cmd/lcryptogen/testdata/"+prog)...)
+	cmd := exec.Command("tinygo", "build", "-o", filepath.Join(t.TempDir(), "smoke.elf"), "-target=pico",
+		"-print-allocs="+modulePath, "./internal/cmd/lcryptogen/testdata/"+prog)
 	cmd.Dir = r
 	b, err := cmd.CombinedOutput()
 	if err != nil {
