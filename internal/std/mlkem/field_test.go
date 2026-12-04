@@ -171,35 +171,37 @@ func TestEncodeDecode(t *testing.T) {
 	rand.Read(b)
 
 	// Compare ringCompressAndEncode to ringCompressAndEncodeN.
-	e1 := ringCompressAndEncode(nil, f, 10)
-	e2 := ringCompressAndEncode10(nil, f)
+	e1 := ringCompressAndEncode(nil, &f, 10)
+	e2 := ringCompressAndEncode10(nil, &f)
 	if !bytes.Equal(e1, e2) {
 		t.Errorf("ringCompressAndEncode = %x, ringCompressAndEncode10 = %x", e1, e2)
 	}
-	e1 = ringCompressAndEncode(nil, f, 4)
-	e2 = ringCompressAndEncode4(nil, f)
+	e1 = ringCompressAndEncode(nil, &f, 4)
+	e2 = ringCompressAndEncode4(nil, &f)
 	if !bytes.Equal(e1, e2) {
 		t.Errorf("ringCompressAndEncode = %x, ringCompressAndEncode4 = %x", e1, e2)
 	}
-	e1 = ringCompressAndEncode(nil, f, 1)
-	e2 = ringCompressAndEncode1(nil, f)
+	e1 = ringCompressAndEncode(nil, &f, 1)
+	e2 = ringCompressAndEncode1(nil, &f)
 	if !bytes.Equal(e1, e2) {
 		t.Errorf("ringCompressAndEncode = %x, ringCompressAndEncode1 = %x", e1, e2)
 	}
 
 	// Compare ringDecodeAndDecompress to ringDecodeAndDecompressN.
-	g1 := ringDecodeAndDecompress(b[:encodingSize10], 10)
-	g2 := ringDecodeAndDecompress10((*[encodingSize10]byte)(b))
+	var g1 ringElement
+	ringDecodeAndDecompress(&g1, b[:encodingSize10], 10)
+	var g2 ringElement
+	ringDecodeAndDecompress10(&g2, (*[encodingSize10]byte)(b))
 	if g1 != g2 {
 		t.Errorf("ringDecodeAndDecompress = %v, ringDecodeAndDecompress10 = %v", g1, g2)
 	}
-	g1 = ringDecodeAndDecompress(b[:encodingSize4], 4)
-	g2 = ringDecodeAndDecompress4((*[encodingSize4]byte)(b))
+	ringDecodeAndDecompress(&g1, b[:encodingSize4], 4)
+	ringDecodeAndDecompress4(&g2, (*[encodingSize4]byte)(b))
 	if g1 != g2 {
 		t.Errorf("ringDecodeAndDecompress = %v, ringDecodeAndDecompress4 = %v", g1, g2)
 	}
-	g1 = ringDecodeAndDecompress(b[:encodingSize1], 1)
-	g2 = ringDecodeAndDecompress1((*[encodingSize1]byte)(b))
+	ringDecodeAndDecompress(&g1, b[:encodingSize1], 1)
+	ringDecodeAndDecompress1(&g2, (*[encodingSize1]byte)(b))
 	if g1 != g2 {
 		t.Errorf("ringDecodeAndDecompress = %v, ringDecodeAndDecompress1 = %v", g1, g2)
 	}
@@ -207,26 +209,28 @@ func TestEncodeDecode(t *testing.T) {
 	// Round-trip ringCompressAndEncode and ringDecodeAndDecompress.
 	for d := 1; d < 12; d++ {
 		encodingSize := d * n / 8
-		g := ringDecodeAndDecompress(b[:encodingSize], uint8(d))
-		out := ringCompressAndEncode(nil, g, uint8(d))
+		var g ringElement
+		ringDecodeAndDecompress(&g, b[:encodingSize], uint8(d))
+		out := ringCompressAndEncode(nil, &g, uint8(d))
 		if !bytes.Equal(out, b[:encodingSize]) {
 			t.Errorf("roundtrip failed for d = %d", d)
 		}
 	}
 
 	// Round-trip ringCompressAndEncodeN and ringDecodeAndDecompressN.
-	g := ringDecodeAndDecompress10((*[encodingSize10]byte)(b))
-	out := ringCompressAndEncode10(nil, g)
+	var g ringElement
+	ringDecodeAndDecompress10(&g, (*[encodingSize10]byte)(b))
+	out := ringCompressAndEncode10(nil, &g)
 	if !bytes.Equal(out, b[:encodingSize10]) {
 		t.Errorf("roundtrip failed for specialized 10")
 	}
-	g = ringDecodeAndDecompress4((*[encodingSize4]byte)(b))
-	out = ringCompressAndEncode4(nil, g)
+	ringDecodeAndDecompress4(&g, (*[encodingSize4]byte)(b))
+	out = ringCompressAndEncode4(nil, &g)
 	if !bytes.Equal(out, b[:encodingSize4]) {
 		t.Errorf("roundtrip failed for specialized 4")
 	}
-	g = ringDecodeAndDecompress1((*[encodingSize1]byte)(b))
-	out = ringCompressAndEncode1(nil, g)
+	ringDecodeAndDecompress1(&g, (*[encodingSize1]byte)(b))
+	out = ringCompressAndEncode1(nil, &g)
 	if !bytes.Equal(out, b[:encodingSize1]) {
 		t.Errorf("roundtrip failed for specialized 1")
 	}

@@ -213,6 +213,17 @@ func genPackage(ts *typedState, root string, spec *pkgSpec, out map[string][]byt
 			return fmt.Errorf("patch %d (%s) matched no file", i, spec.Patches[i].File)
 		}
 	}
+	rewriteHits := make([]int, len(spec.Rewrites))
+	for _, job := range jobs {
+		if err := ps.applyRewrites(job, rewriteHits); err != nil {
+			return err
+		}
+	}
+	for i, n := range rewriteHits {
+		if n == 0 {
+			return fmt.Errorf("rewrite %q matched nothing", spec.Rewrites[i])
+		}
+	}
 	for _, job := range jobs {
 		if err := ps.threadParams(job); err != nil {
 			return fmt.Errorf("%s: %w", job.name, err)
@@ -282,6 +293,20 @@ func genPackage(ts *typedState, root string, spec *pkgSpec, out map[string][]byt
 	}
 	if err := ts.valueFields(ps, jobs); err != nil {
 		return err
+	}
+	if err := ts.byRef(ps, jobs); err != nil {
+		return err
+	}
+	noInlineHits := map[string]int{}
+	for _, job := range jobs {
+		if err := markNoInline(spec, job, noInlineHits); err != nil {
+			return err
+		}
+	}
+	for _, name := range spec.NoInline {
+		if noInlineHits[name] == 0 {
+			return fmt.Errorf("NoInline %q matched nothing", name)
+		}
 	}
 	jobs, err = ts.typedRules(root, ps, jobs)
 	if err != nil {

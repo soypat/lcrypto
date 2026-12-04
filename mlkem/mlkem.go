@@ -3,11 +3,8 @@
 //
 // The implementation is the Go standard library's, ported by lcryptogen.
 //
-// Memory: Exchanger768 holds both key halves and their scratch space, about 28 KiB;
-// declare it once and reuse it. The arithmetic passes 512 byte polynomials by value,
-// peaking near 6.5 KiB of stack. TinyGo keeps such values on the stack only when the
-// goroutine stack is at least 16 KiB (i.e. -stack-size=16KB); with smaller stacks
-// they are heap allocated.
+// Memory: Exchanger768 holds one key and its scratch space; declare it once and
+// reuse it. Polynomials are passed by pointer, so stack use stays small.
 package mlkem
 
 import (
@@ -38,8 +35,7 @@ var (
 // shared secret to it and returns the ciphertext. Its zero value is ready for use.
 // Exchanger768 is not safe for concurrent use.
 type Exchanger768 struct {
-	dk    mlkem.DecapsulationKey768
-	ek    mlkem.EncapsulationKey768
+	dk    mlkem.DecapsulationKey768 // The server parses the client's key into dk.EncapsulationKey768.
 	seed  [seedSize]byte
 	m     [32]byte
 	keyed bool
@@ -74,13 +70,14 @@ func (x *Exchanger768) ServerSharedRekey(dstServerShare, dstShared, clientShare 
 		return 0, 0, errShareSize
 	}
 	defer x.Zeroize()
-	if err := mlkem.ParseEncapsulationKey768(&x.ek, clientShare); err != nil {
+	ek := &x.dk.EncapsulationKey768
+	if err := mlkem.ParseEncapsulationKey768(ek, clientShare); err != nil {
 		return 0, 0, err
 	}
 	if _, err := io.ReadFull(rand, x.m[:]); err != nil {
 		return 0, 0, err
 	}
-	K := x.ek.EncapsulateTo((*[ServerShareSize768]byte)(dstServerShare), &x.m)
+	K := ek.EncapsulateTo((*[ServerShareSize768]byte)(dstServerShare), &x.m)
 	return ServerShareSize768, copy(dstShared, K), nil
 }
 
@@ -102,10 +99,9 @@ func (x *Exchanger768) ClientShared(dstShared, serverShare []byte) (int, error) 
 	return copy(dstShared, K), nil
 }
 
-// Zeroize wipes both keys, the shared secret and scratch space.
+// Zeroize wipes the key, the shared secret and scratch space.
 func (x *Exchanger768) Zeroize() {
 	x.dk.Zeroize()
-	x.ek.Zeroize()
 	clear(x.seed[:])
 	clear(x.m[:])
 	x.keyed = false

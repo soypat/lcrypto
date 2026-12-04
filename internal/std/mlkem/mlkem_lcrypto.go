@@ -21,7 +21,7 @@ func (dk *DecapsulationKey768) AppendEncapsulationKey(b []byte) []byte {
 
 func (dk *DecapsulationKey768) encapsulationKeyBytes(b []byte) []byte {
 	for i := range dk.t {
-		b = polyByteEncode(b, dk.t[i])
+		b = polyByteEncode(b, &dk.t[i])
 	}
 	return append(b, dk.ρ[:]...)
 }

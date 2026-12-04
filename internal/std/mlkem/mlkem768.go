@@ -74,10 +74,7 @@ type DecapsulationKey768 struct {
 	d [32]byte // decapsulation key seed
 	z [32]byte // implicit rejection sampling seed
 
-	ρ [32]byte // sampleNTT seed for A, stored for the encapsulation key
-	h [32]byte // H(ek), stored for ML-KEM.Decaps_internal
-
-	encryptionKey
+	EncapsulationKey768 // ρ, h and encryptionKey. // lcryptogen: patch
 	decryptionKey
 
 	scratch scratchDecapsulationKey768
@@ -87,10 +84,8 @@ type DecapsulationKey768 struct {
 // so that they are never heap allocated. Not safe for concurrent use.
 type scratchDecapsulationKey768 struct {
 	G  [64]byte
-	e  [k]nttElement
-	ek [EncapsulationKeySize768]byte
-	K  [SharedKeySize]byte
 	cc [CiphertextSize768]byte
+	K  [SharedKeySize]byte
 }
 
 // Bytes returns the decapsulation key as a 64-byte seed in the "d || z" form.
@@ -106,11 +101,7 @@ func (dk *DecapsulationKey768) Bytes() []byte {
 // EncapsulationKey returns the public encapsulation key necessary to produce
 // ciphertexts.
 func (dk *DecapsulationKey768) EncapsulationKey() *EncapsulationKey768 {
-	return &EncapsulationKey768{
-		ρ:             dk.ρ,
-		h:             dk.h,
-		encryptionKey: dk.encryptionKey,
-	}
+	return &dk.EncapsulationKey768 // lcryptogen: patch
 }
 
 // An EncapsulationKey768 is the public key used to produce ciphertexts to be
@@ -139,7 +130,7 @@ func (ek *EncapsulationKey768) Bytes() []byte {
 
 func (ek *EncapsulationKey768) bytes(b []byte) []byte {
 	for i := range ek.t {
-		b = polyByteEncode(b, ek.t[i])
+		b = polyByteEncode(b, &ek.t[i])
 	}
 	b = append(b, ek.ρ[:]...)
 	return b
@@ -171,7 +162,6 @@ type decryptionKey struct {
 // scratchDecryptionKey holds locals hoisted out of function frames by lcryptogen
 // so that they are never heap allocated. Not safe for concurrent use.
 type scratchDecryptionKey struct {
-	u [k]ringElement
 	m [encodingSize1]byte
 }
 
@@ -223,21 +213,21 @@ func kemKeyGen(dk *DecapsulationKey768, d, z *[32]byte) {
 	A := &dk.a
 	for i := byte(0); i < k; i++ {
 		for j := byte(0); j < k; j++ {
-			A[i*k+j] = sampleNTT(ρ, j, i)
+			sampleNTT(&A[i*k+j], ρ, j, i)
 		}
 	}
 
 	var N byte
 	s := &dk.s
 	for i := range s {
-		s[i] = ntt(samplePolyCBD(σ, N))
+		ntt(samplePolyCBD((*ringElement)(&s[i]), σ, N))
 		N++
 	}
-	eArr := &dk.scratch.e
+	eArr := &dk.encryptionKey.scratch.r
 	*eArr = [k]nttElement{}
 	e := eArr[:]
 	for i := range e {
-		e[i] = ntt(samplePolyCBD(σ, N))
+		ntt(samplePolyCBD((*ringElement)(&e[i]), σ, N))
 		N++
 	}
 
@@ -245,16 +235,18 @@ func kemKeyGen(dk *DecapsulationKey768, d, z *[32]byte) {
 	for i := range t { // t = A ◦ s + e
 		t[i] = e[i]
 		for j := range s {
-			t[i] = polyAdd(t[i], nttMul(A[i*k+j], s[j]))
+			nttMulAdd(&t[i], &A[i*k+j], &s[j])
 		}
 	}
 
 	var HObj sha3.Digest
 	H := sha3.New256Into(&HObj)
-	ekArr := &dk.scratch.ek
-	*ekArr = [EncapsulationKeySize768]byte{}
-	ek := dk.encapsulationKeyBytes(ekArr[:0]) // lcryptogen: patch
-	H.Write(ek)
+	cc := &dk.scratch.cc
+	*cc = [CiphertextSize768]byte{} // lcryptogen: patch
+	for i := range dk.t {           // lcryptogen: patch
+		H.Write(polyByteEncode(cc[:0], &dk.t[i])) // lcryptogen: patch
+	}
+	H.Write(dk.ρ[:]) // lcryptogen: patch
 	H.Sum(dk.h[:0])
 }
 
@@ -305,7 +297,7 @@ func parseEK(ek *EncapsulationKey768, ekPKE []byte) (*EncapsulationKey768, error
 
 	for i := range ek.t {
 		var err error
-		ek.t[i], err = polyByteDecode[nttElement](ekPKE[:encodingSize12])
+		_, err = polyByteDecode[nttElement](&ek.t[i], ekPKE[:encodingSize12])
 		if err != nil {
 			return nil, err
 		}
@@ -315,7 +307,7 @@ func parseEK(ek *EncapsulationKey768, ekPKE []byte) (*EncapsulationKey768, error
 
 	for i := byte(0); i < k; i++ {
 		for j := byte(0); j < k; j++ {
-			ek.a[i*k+j] = sampleNTT(ek.ρ[:], j, i)
+			sampleNTT(&ek.a[i*k+j], ek.ρ[:], j, i)
 		}
 	}
 
@@ -334,38 +326,43 @@ func pkeEncrypt(cc *[CiphertextSize768]byte, ex *encryptionKey, m *[messageSize]
 	*e1Arr = [k]ringElement{}
 	r, e1 := rArr[:], e1Arr[:]
 	for i := range r {
-		r[i] = ntt(samplePolyCBD(rnd, N))
+		ntt(samplePolyCBD((*ringElement)(&r[i]), rnd, N))
 		N++
 	}
 	for i := range e1 {
-		e1[i] = samplePolyCBD(rnd, N)
+		samplePolyCBD(&e1[i], rnd, N)
 		N++
 	}
-	e2 := samplePolyCBD(rnd, N)
+	// lcryptogen: patch removed upstream code
 
 	uArr := &ex.scratch.u
 	*uArr = [k]ringElement{}
 	u := uArr[:] // NTT⁻¹(AT ◦ r) + e1
 	for i := range u {
-		var uHat nttElement
+		uHat := (*nttElement)(&u[i]) // lcryptogen: patch
 		for j := range r {
 			// Note that i and j are inverted, as we need the transposed of A.
-			uHat = polyAdd(uHat, nttMul(ex.a[j*k+i], r[j]))
+			nttMulAdd(uHat, &ex.a[j*k+i], &r[j])
 		}
-		u[i] = polyAdd(e1[i], inverseNTT(uHat))
+		polyAdd(&u[i], &e1[i], inverseNTT(uHat))
 	}
 
-	μ := ringDecodeAndDecompress1(m)
+	// e1 is spent, so its slots hold e2, v and μ.
+	e2, v, μ := &e1[0], &e1[1], &e1[2] // lcryptogen: patch
+	samplePolyCBD(e2, rnd, N)          // lcryptogen: patch
+	ringDecodeAndDecompress1(μ, m)     // lcryptogen: patch
 
-	var vNTT nttElement // t⊺ ◦ r
+	vNTT := (*nttElement)(v) // t⊺ ◦ r // lcryptogen: patch
+	*vNTT = nttElement{}     // lcryptogen: patch
 	for i := range ex.t {
-		vNTT = polyAdd(vNTT, nttMul(ex.t[i], r[i]))
+		nttMulAdd(vNTT, &ex.t[i], &r[i])
 	}
-	v := polyAdd(polyAdd(inverseNTT(vNTT), e2), μ)
+	polyAdd(v, inverseNTT(vNTT), e2) // lcryptogen: patch
+	polyAdd(v, v, μ)                 // lcryptogen: patch
 
 	c := cc[:0]
-	for _, f := range u {
-		c = ringCompressAndEncode10(c, f)
+	for i := range u {
+		c = ringCompressAndEncode10(c, &u[i]) // lcryptogen: patch
 	}
 	c = ringCompressAndEncode4(c, v)
 
@@ -391,7 +388,7 @@ func (dk *DecapsulationKey768) Decapsulate(ciphertext []byte) (sharedKey []byte,
 //
 // It implements ML-KEM.Decaps_internal according to FIPS 203, Algorithm 18.
 func kemDecaps(dk *DecapsulationKey768, c *[CiphertextSize768]byte) (K []byte) {
-	m := pkeDecrypt(&dk.decryptionKey, c)
+	m := pkeDecrypt(&dk.decryptionKey, &dk.encryptionKey, c) // lcryptogen: patch
 	var gObj sha3.Digest
 	g := sha3.New512Into(&gObj)
 	g.Write(m[:])
@@ -420,23 +417,21 @@ func kemDecaps(dk *DecapsulationKey768, c *[CiphertextSize768]byte) (K []byte) {
 //
 // It implements K-PKE.Decrypt according to FIPS 203, Algorithm 15,
 // although s is retained from kemKeyGen.
-func pkeDecrypt(dx *decryptionKey, c *[CiphertextSize768]byte) []byte {
-	uArr := &dx.scratch.u
+func pkeDecrypt(dx *decryptionKey, ex *encryptionKey, c *[CiphertextSize768]byte) []byte { // lcryptogen: patch
+	uArr := &ex.scratch.u
 	*uArr = [k]ringElement{}
 	u := uArr[:]
-	for i := range u {
+	ui, w := &u[0], &u[2]        // lcryptogen: patch
+	mask := (*nttElement)(&u[1]) // s⊺ ◦ NTT(u) // lcryptogen: patch
+	for i := range dx.s {
 		b := (*[encodingSize10]byte)(c[encodingSize10*i : encodingSize10*(i+1)])
-		u[i] = ringDecodeAndDecompress10(b)
+		ringDecodeAndDecompress10(ui, b)   // lcryptogen: patch
+		nttMulAdd(mask, &dx.s[i], ntt(ui)) // lcryptogen: patch
 	}
 
 	b := (*[encodingSize4]byte)(c[encodingSize10*k:])
-	v := ringDecodeAndDecompress4(b)
-
-	var mask nttElement // s⊺ ◦ NTT(u)
-	for i := range dx.s {
-		mask = polyAdd(mask, nttMul(dx.s[i], ntt(u[i])))
-	}
-	w := polySub(v, inverseNTT(mask))
+	ringDecodeAndDecompress4(w, b)  // lcryptogen: patch
+	polySub(w, w, inverseNTT(mask)) // lcryptogen: patch
 
 	retArr := &dx.scratch.m
 	*retArr = [encodingSize1]byte{}
