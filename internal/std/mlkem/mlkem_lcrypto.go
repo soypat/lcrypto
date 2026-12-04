@@ -16,14 +16,7 @@ func ParseEncapsulationKey768(ek *EncapsulationKey768, encapsulationKey []byte) 
 
 // AppendEncapsulationKey appends the encoded encapsulation key of dk to b.
 func (dk *DecapsulationKey768) AppendEncapsulationKey(b []byte) []byte {
-	return dk.encapsulationKeyBytes(b)
-}
-
-func (dk *DecapsulationKey768) encapsulationKeyBytes(b []byte) []byte {
-	for i := range dk.t {
-		b = polyByteEncode(b, &dk.t[i])
-	}
-	return append(b, dk.ρ[:]...)
+	return dk.EncapsulationKey768.bytes(b)
 }
 
 // EncapsulateTo is FIPS 203 ML-KEM.Encaps_internal with caller supplied randomness m.
@@ -36,6 +29,3 @@ func (ek *EncapsulationKey768) EncapsulateTo(cc *[CiphertextSize768]byte, m *[32
 
 // Zeroize wipes dk, scratch space included.
 func (dk *DecapsulationKey768) Zeroize() { *dk = DecapsulationKey768{} }
-
-// Zeroize wipes ek, scratch space included.
-func (ek *EncapsulationKey768) Zeroize() { *ek = EncapsulationKey768{} }

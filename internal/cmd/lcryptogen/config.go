@@ -53,9 +53,6 @@ type pkgSpec struct {
 	// IRAMBody replaces the body of an IRAM function, i.e. with a call to another
 	// IRAM function, so the two do not both take IRAM.
 	IRAMBody map[string]string
-	// Rewrites are gofmt -r style expression rewrites applied after Patches, see
-	// [pkgState.applyRewrites].
-	Rewrites []string
 	// ByRef are array types passed by pointer, see [typedState.byRef].
 	ByRef []string
 	// NoInline are functions marked //go:noinline.
@@ -416,16 +413,17 @@ func keccakF1600Words(a *[25]uint64) {`,
 			{File: "mlkem768.go", Decl: "kemKeyGen", Old: "\tek := dk.EncapsulationKey().Bytes()\n\tH.Write(ek)\n", New: "\tvar cc [CiphertextSize768]byte\n\tfor i := range dk.t {\n\t\tH.Write(polyByteEncode(cc[:0], dk.t[i]))\n\t}\n\tH.Write(dk.ρ[:])\n"},
 			{File: "mlkem768.go", Decl: "kemEncaps", Old: "G := g.Sum(nil)", New: "G := g.Sum(make([]byte, 0, 64))"},
 			{File: "mlkem768.go", Decl: "pkeDecrypt", Old: "return ringCompressAndEncode1(nil, w)", New: "return ringCompressAndEncode1(make([]byte, 0, encodingSize1), w)"},
-			// Products accumulate in place, see Rewrites, so no product needs storage.
+			// Products accumulate in place, so no product needs storage.
 			{File: "field.go", Old: "// nttMul multiplies two nttElements.", New: "// nttMulAdd multiplies two nttElements and adds the product to h."},
 			{File: "field.go", Decl: "nttMul", Old: "func nttMul(f, g nttElement) nttElement {\n\tvar h nttElement\n", New: "func nttMulAdd(h, f, g nttElement) nttElement {\n"},
 			{File: "field.go", Decl: "nttMulAdd", Old: "\t\th[i] = fieldAddMul(a0, b0, fieldMul(a1, b1), gammas[i/2])\n\t\th[i+1] = fieldAddMul(a0, b1, a1, b0)\n", New: "\t\th[i] = fieldAdd(h[i], fieldAddMul(a0, b0, fieldMul(a1, b1), gammas[i/2]))\n\t\th[i+1] = fieldAdd(h[i+1], fieldAddMul(a0, b1, a1, b0))\n"},
+			{File: "mlkem768.go", Decl: "kemKeyGen", Old: "t[i] = polyAdd(t[i], nttMul(A[i*k+j], s[j]))", New: "t[i] = nttMulAdd(t[i], A[i*k+j], s[j])"},
 			// Memory layout. A pointer to a slot stands for a polynomial: ByRef passes it as is.
 			// pkeEncrypt accumulates uHat in u[i], and keeps e2, v and μ in e1 once e1 is spent.
 			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\te2 := samplePolyCBD(rnd, N)\n", New: ""},
-			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\t\tvar uHat nttElement\n", New: "\t\tuHat := (*nttElement)(&u[i])\n"},
+			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\t\tvar uHat nttElement\n\t\tfor j := range r {\n\t\t\t// Note that i and j are inverted, as we need the transposed of A.\n\t\t\tuHat = polyAdd(uHat, nttMul(ex.a[j*k+i], r[j]))\n", New: "\t\tuHat := (*nttElement)(&u[i])\n\t\tfor j := range r {\n\t\t\t// Note that i and j are inverted, as we need the transposed of A.\n\t\t\tuHat = nttMulAdd(uHat, ex.a[j*k+i], r[j])\n"},
 			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\tμ := ringDecodeAndDecompress1(m)\n", New: "\t// e1 is spent, so its slots hold e2, v and μ.\n\te2, v, μ := &e1[0], &e1[1], &e1[2]\n\te2 = samplePolyCBD(rnd, N)\n\tμ = ringDecodeAndDecompress1(m)\n"},
-			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\tvar vNTT nttElement // t⊺ ◦ r\n", New: "\tvNTT := (*nttElement)(v) // t⊺ ◦ r\n\t*vNTT = nttElement{}\n"},
+			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\tvar vNTT nttElement // t⊺ ◦ r\n\tfor i := range ex.t {\n\t\tvNTT = polyAdd(vNTT, nttMul(ex.t[i], r[i]))\n", New: "\tvNTT := (*nttElement)(v) // t⊺ ◦ r\n\t*vNTT = nttElement{}\n\tfor i := range ex.t {\n\t\tvNTT = nttMulAdd(vNTT, ex.t[i], r[i])\n"},
 			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\tv := polyAdd(polyAdd(inverseNTT(vNTT), e2), μ)\n", New: "\tv = polyAdd(inverseNTT(vNTT), e2)\n\tv = polyAdd(v, μ)\n"},
 			{File: "mlkem768.go", Decl: "pkeEncrypt", Old: "\tfor _, f := range u {\n\t\tc = ringCompressAndEncode10(c, f)\n", New: "\tfor i := range u {\n\t\tc = ringCompressAndEncode10(c, u[i])\n"},
 			// pkeDecrypt needs three slots of u, which it borrows from pkeEncrypt: it runs first in kemDecaps.
@@ -433,7 +431,6 @@ func keccakF1600Words(a *[25]uint64) {`,
 			{File: "mlkem768.go", Decl: "kemDecaps", Old: "pkeDecrypt(&dk.decryptionKey, c)", New: "pkeDecrypt(&dk.decryptionKey, &dk.encryptionKey, c)"},
 			{File: "mlkem768.go", Decl: "pkeDecrypt", Old: "\tfor i := range u {\n\t\tb := (*[encodingSize10]byte)(c[encodingSize10*i : encodingSize10*(i+1)])\n\t\tu[i] = ringDecodeAndDecompress10(b)\n\t}\n\n\tb := (*[encodingSize4]byte)(c[encodingSize10*k:])\n\tv := ringDecodeAndDecompress4(b)\n\n\tvar mask nttElement // s⊺ ◦ NTT(u)\n\tfor i := range dx.s {\n\t\tmask = polyAdd(mask, nttMul(dx.s[i], ntt(u[i])))\n\t}\n\tw := polySub(v, inverseNTT(mask))\n", New: "\tui, w := &u[0], &u[2]\n\tmask := (*nttElement)(&u[1]) // s⊺ ◦ NTT(u)\n\tfor i := range dx.s {\n\t\tb := (*[encodingSize10]byte)(c[encodingSize10*i : encodingSize10*(i+1)])\n\t\tui = ringDecodeAndDecompress10(b)\n\t\tmask = nttMulAdd(mask, dx.s[i], ntt(ui))\n\t}\n\n\tb := (*[encodingSize4]byte)(c[encodingSize10*k:])\n\tw = ringDecodeAndDecompress4(b)\n\tw = polySub(w, inverseNTT(mask))\n"},
 		},
-		Rewrites: []string{"polyAdd(x, nttMul(a, b)) -> nttMulAdd(x, a, b)"},
 		// Polynomials go by pointer to noinline helpers. Inlined by value copies of 512 byte
 		// arrays took 14 KiB of stack and about 270 KiB of flash on TinyGo for RISC-V.
 		ByRef:    []string{"ringElement", "nttElement"},

@@ -235,7 +235,7 @@ func kemKeyGen(dk *DecapsulationKey768, d, z *[32]byte) {
 	for i := range t { // t = A ◦ s + e
 		t[i] = e[i]
 		for j := range s {
-			nttMulAdd(&t[i], &A[i*k+j], &s[j])
+			nttMulAdd(&t[i], &A[i*k+j], &s[j]) // lcryptogen: patch
 		}
 	}
 
@@ -342,7 +342,7 @@ func pkeEncrypt(cc *[CiphertextSize768]byte, ex *encryptionKey, m *[messageSize]
 		uHat := (*nttElement)(&u[i]) // lcryptogen: patch
 		for j := range r {
 			// Note that i and j are inverted, as we need the transposed of A.
-			nttMulAdd(uHat, &ex.a[j*k+i], &r[j])
+			nttMulAdd(uHat, &ex.a[j*k+i], &r[j]) // lcryptogen: patch
 		}
 		polyAdd(&u[i], &e1[i], inverseNTT(uHat))
 	}
@@ -355,7 +355,7 @@ func pkeEncrypt(cc *[CiphertextSize768]byte, ex *encryptionKey, m *[messageSize]
 	vNTT := (*nttElement)(v) // t⊺ ◦ r // lcryptogen: patch
 	*vNTT = nttElement{}     // lcryptogen: patch
 	for i := range ex.t {
-		nttMulAdd(vNTT, &ex.t[i], &r[i])
+		nttMulAdd(vNTT, &ex.t[i], &r[i]) // lcryptogen: patch
 	}
 	polyAdd(v, inverseNTT(vNTT), e2) // lcryptogen: patch
 	polyAdd(v, v, μ)                 // lcryptogen: patch
