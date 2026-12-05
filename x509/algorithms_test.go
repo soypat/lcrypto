@@ -62,7 +62,7 @@ func TestP256Only(t *testing.T) {
 	// A P-384 leaf under the P-256 root: the chain verifies, its
 	// CertificateVerify does not.
 	p384Leaf := p.issue("p384", "leaf p384", false, root, nil)
-	err := v.VerifyPeer(lt.Chain{p384Leaf.DER}, lx509.SchemeECDSAP384SHA384, true, []byte("example.com"),
+	err := v.VerifyPeer(lt.Chain{p384Leaf.DER}, lx509.SchemeECDSAP384SHA384, true, "example.com",
 		lt.CertificateVerifyMsg(false, []byte("transcript")), make([]byte, 64))
 	if err != lx509.ErrUnsupported {
 		t.Errorf("P-384 CertificateVerify: got %v, want ErrUnsupported", err)

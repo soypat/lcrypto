@@ -45,10 +45,10 @@ func TestVerifierConfigure(t *testing.T) {
 		}
 	}
 	v := newVerifier(t, good, lt.Epoch, lx509.VerifierConfig{})
-	if err := v.VerifyChain(lt.Chain{leaf.DER, inter.DER}, lx509.ExtKeyUsageAny, nil); err == nil {
+	if err := v.VerifyChain(lt.Chain{leaf.DER, inter.DER}, lx509.ExtKeyUsageAny, ""); err == nil {
 		t.Error("VerifyChain without a name accepted: skipping the check must be explicit")
 	}
-	if err := v.VerifyChain(lt.Chain{leaf.DER, inter.DER}, lx509.ExtKeyUsageAny, []byte("example.com")); err != nil {
+	if err := v.VerifyChain(lt.Chain{leaf.DER, inter.DER}, lx509.ExtKeyUsageAny, "example.com"); err != nil {
 		t.Error(err)
 	}
 	var zero lx509.Verifier
@@ -171,7 +171,7 @@ func TestMinRSABits(t *testing.T) {
 		{"2048 leaf, 3072", root, leaf2048, 3072, true},
 	} {
 		v := newVerifier(t, lt.Chain{tc.root.DER}, lt.Epoch, lx509.VerifierConfig{MinRSABits: tc.min})
-		if err := v.VerifyChain(lt.Chain{tc.leaf.DER}, lx509.ExtKeyUsageAny, []byte("example.com")); (err != nil) != tc.wantErr {
+		if err := v.VerifyChain(lt.Chain{tc.leaf.DER}, lx509.ExtKeyUsageAny, "example.com"); (err != nil) != tc.wantErr {
 			t.Errorf("%s: got %v, want error %t", tc.name, err, tc.wantErr)
 		}
 	}
@@ -194,14 +194,14 @@ func TestAlerts(t *testing.T) {
 		alert uint8
 		want  error // If not nil, the error.
 	}{
-		{"unknown authority", v.VerifyChain(lt.Chain{p.issue("ec", "stranger", false, other, nil).DER}, lx509.ExtKeyUsageAny, []byte("example.com")), alertUnknownCA, lx509.ErrUnknownAuthority},
-		{"expired", v.VerifyChain(lt.Chain{expired.DER}, lx509.ExtKeyUsageAny, []byte("example.com")), alertCertificateExpired, lx509.ErrExpired},
-		{"not yet valid", v.VerifyChain(lt.Chain{early.DER}, lx509.ExtKeyUsageAny, []byte("example.com")), alertCertificateExpired, lx509.ErrNotYetValid},
-		{"wrong name", v.VerifyChain(lt.Chain{leaf.DER}, lx509.ExtKeyUsageAny, []byte("example.org")), alertBadCertificate, lx509.ErrHostname},
-		{"garbage", v.VerifyChain(lt.Chain{[]byte{0x30, 0}}, lx509.ExtKeyUsageAny, []byte("example.com")), alertBadCertificate, nil},
-		{"no certificates", v.VerifyChain(lt.Chain{}, lx509.ExtKeyUsageAny, []byte("example.com")), alertCertificateRequired, nil},
-		{"bad CertificateVerify", v.VerifyPeer(lt.Chain{leaf.DER}, lx509.SchemeECDSAP256SHA256, true, []byte("example.com"), msg[1:], sig), alertDecryptError, nil},
-		{"unconfigured", new(lx509.Verifier).VerifyChain(lt.Chain{leaf.DER}, lx509.ExtKeyUsageAny, []byte("example.com")), alertInternalError, nil},
+		{"unknown authority", v.VerifyChain(lt.Chain{p.issue("ec", "stranger", false, other, nil).DER}, lx509.ExtKeyUsageAny, "example.com"), alertUnknownCA, lx509.ErrUnknownAuthority},
+		{"expired", v.VerifyChain(lt.Chain{expired.DER}, lx509.ExtKeyUsageAny, "example.com"), alertCertificateExpired, lx509.ErrExpired},
+		{"not yet valid", v.VerifyChain(lt.Chain{early.DER}, lx509.ExtKeyUsageAny, "example.com"), alertCertificateExpired, lx509.ErrNotYetValid},
+		{"wrong name", v.VerifyChain(lt.Chain{leaf.DER}, lx509.ExtKeyUsageAny, "example.org"), alertBadCertificate, lx509.ErrHostname},
+		{"garbage", v.VerifyChain(lt.Chain{[]byte{0x30, 0}}, lx509.ExtKeyUsageAny, "example.com"), alertBadCertificate, nil},
+		{"no certificates", v.VerifyChain(lt.Chain{}, lx509.ExtKeyUsageAny, "example.com"), alertCertificateRequired, nil},
+		{"bad CertificateVerify", v.VerifyPeer(lt.Chain{leaf.DER}, lx509.SchemeECDSAP256SHA256, true, "example.com", msg[1:], sig), alertDecryptError, nil},
+		{"unconfigured", new(lx509.Verifier).VerifyChain(lt.Chain{leaf.DER}, lx509.ExtKeyUsageAny, "example.com"), alertInternalError, nil},
 	} {
 		if tc.err == nil {
 			t.Errorf("%s: accepted", tc.name)

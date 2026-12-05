@@ -123,15 +123,11 @@ func runLimbo(t *testing.T, tc x509limbo.Testcase, maxPeer int) limboResult {
 	}
 	v := newVerifier(t, parsed, at, lx509.VerifierConfig{MaxPeerCerts: maxPeer})
 	var chainView lcrypto.CertChain = chain // Box once: conversion allocates.
-	nameViews := make([][]byte, len(names))
-	for i, name := range names {
-		nameViews[i] = []byte(name)
-	}
 	verify := func() error {
-		if len(nameViews) == 0 {
+		if len(names) == 0 {
 			return v.VerifyChainAnyName(chainView, usage)
 		}
-		for _, name := range nameViews {
+		for _, name := range names {
 			if err := v.VerifyChain(chainView, usage, name); err != nil {
 				return err
 			}
