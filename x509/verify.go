@@ -196,7 +196,7 @@ type verifyScratch struct {
 }
 
 // VerifyPeer implements [lcrypto.Verifier].
-func (v *Verifier) VerifyPeer(chainView lcrypto.CertChain, scheme uint16, peerIsServer bool, expectName, msg, sig []byte) error {
+func (v *Verifier) VerifyPeer(chainView lcrypto.CertChain, scheme uint16, peerIsServer bool, expectName string, msg, sig []byte) error {
 	if peerIsServer && len(expectName) == 0 {
 		return errNoName
 	}
@@ -217,7 +217,7 @@ func (v *Verifier) VerifyPeer(chainView lcrypto.CertChain, scheme uint16, peerIs
 // signature: its leaf must chain to the roots, allow usage (any usage if usage
 // has ExtKeyUsageAny) and be valid for name, a DNS name or IP literal, which
 // must not be empty. [Verifier.VerifyChainAnyName] skips the name check.
-func (v *Verifier) VerifyChain(chainView lcrypto.CertChain, usage ExtKeyUsage, name []byte) error {
+func (v *Verifier) VerifyChain(chainView lcrypto.CertChain, usage ExtKeyUsage, name string) error {
 	if len(name) == 0 {
 		return errNoName
 	}
@@ -232,12 +232,12 @@ func (v *Verifier) VerifyChain(chainView lcrypto.CertChain, usage ExtKeyUsage, n
 // only where the caller checks the identity itself, i.e. of a TLS client.
 func (v *Verifier) VerifyChainAnyName(chainView lcrypto.CertChain, usage ExtKeyUsage) error {
 	v.mu.Lock()
-	err := v.verifyChain(chainView, usage, nil)
+	err := v.verifyChain(chainView, usage, "")
 	v.mu.Unlock()
 	return err
 }
 
-func (v *Verifier) verifyChain(chainView lcrypto.CertChain, usage ExtKeyUsage, name []byte) error {
+func (v *Verifier) verifyChain(chainView lcrypto.CertChain, usage ExtKeyUsage, name string) error {
 	if v.roots == nil {
 		return errNotConfigured
 	}

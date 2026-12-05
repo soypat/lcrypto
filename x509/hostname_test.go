@@ -61,7 +61,7 @@ func FuzzVerifyHostname(f *testing.F) {
 		if runtime.Version() < "go1.27" && strings.Contains(h, "%") {
 			t.Skip("IPv6 zones are accepted since go1.27")
 		}
-		err := c.VerifyHostname([]byte(h))
+		err := c.VerifyHostname(h)
 		stdErr := leaf.Cert.VerifyHostname(h)
 		if (err == nil) != (stdErr == nil) {
 			t.Errorf("%q: got %v, crypto/x509 %v", h, err, stdErr)

@@ -1,11 +1,15 @@
 package x509
 
-// VerifyHostname returns nil if c is valid for host, following crypto/x509's
+import "unsafe"
+
+// VerifyHostname returns nil if c is valid for hostname, following crypto/x509's
 // Certificate.VerifyHostname: IP literals, optionally in square brackets, are
 // matched against IP address names; other names case-insensitively against DNS
 // names, where a valid pattern may have a wildcard as its complete left-most
 // label. The legacy Common Name is ignored.
-func (c *Certificate) VerifyHostname(host []byte) error {
+func (c *Certificate) VerifyHostname(hostname string) error {
+	// TinyGo heap allocates []byte(hostname). The helpers below only read host.
+	host := unsafe.Slice(unsafe.StringData(hostname), len(hostname))
 	candidateIP := host
 	if len(host) >= 3 && host[0] == '[' && host[len(host)-1] == ']' {
 		candidateIP = host[1 : len(host)-1]

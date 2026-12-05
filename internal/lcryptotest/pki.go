@@ -191,7 +191,7 @@ type VerifierCase struct {
 	Chain        Chain
 	Scheme       uint16
 	PeerIsServer bool
-	Name         []byte
+	Name         string
 	Msg, Sig     []byte
 }
 
@@ -238,8 +238,8 @@ func Verifier(t *testing.T, v lcrypto.Verifier, c VerifierCase) {
 	}
 	if c.PeerIsServer {
 		bad = append(bad,
-			edit{"name", func(c *VerifierCase) { c.Name = append([]byte("x"), c.Name...) }},
-			edit{"no name", func(c *VerifierCase) { c.Name = nil }},
+			edit{"name", func(c *VerifierCase) { c.Name = "x" + c.Name }},
+			edit{"no name", func(c *VerifierCase) { c.Name = "" }},
 		)
 	}
 	for _, b := range bad {
@@ -359,7 +359,7 @@ func Credential(t *testing.T, c lcrypto.Credential, v lcrypto.Verifier, scheme u
 			return err
 		}
 		if v != nil {
-			return v.VerifyPeer(c, scheme, true, []byte("example.com"), msg, sig)
+			return v.VerifyPeer(c, scheme, true, "example.com", msg, sig)
 		}
 		return nil
 	}
