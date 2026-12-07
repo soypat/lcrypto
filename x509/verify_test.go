@@ -375,7 +375,7 @@ func TestVerifyChain(t *testing.T) {
 			}
 			v := newVerifier(t, roots, c.at, lx509.VerifierConfig{})
 			var chainView lcrypto.CertChain = chain // Box once: conversion allocates.
-			name := []byte(c.host)
+			name := c.host
 			verify := func() error {
 				if c.host == "" {
 					return v.VerifyChainAnyName(chainView, c.usage)
@@ -447,7 +447,7 @@ func TestVerifyPeer(t *testing.T) {
 				Sig:          lt.SignCertificateVerify(t, c.leaf.Key, c.scheme, msg),
 			}
 			if server {
-				vc.Name = []byte("example.com")
+				vc.Name = "example.com"
 			}
 			lt.Verifier(t, newVerifier(t, lt.Chain{root.DER}, lt.Epoch, lx509.VerifierConfig{}), vc)
 		}
@@ -481,7 +481,7 @@ func TestCertificateVerifyScheme(t *testing.T) {
 		{"P-521", leaf521, 0x0603, 0x0603, alertIllegalParameter},
 	} {
 		sig := lt.SignCertificateVerify(t, c.leaf.Key, c.signScheme, msg)
-		err := v.VerifyPeer(lt.Chain{c.leaf.DER}, c.scheme, true, []byte("example.com"), msg, sig)
+		err := v.VerifyPeer(lt.Chain{c.leaf.DER}, c.scheme, true, "example.com", msg, sig)
 		if err == nil {
 			t.Errorf("%s: accepted", c.name)
 		} else if a := alertOf(t, err); a != c.alert {

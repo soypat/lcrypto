@@ -113,7 +113,7 @@ type Verifier interface {
 	//  - expectName is expected DNS name or IP literal (i.e:"10.0.0.1") configured before connection when peerIsServer=true.
 	//	- msg is RFC 8446 4.4.3 content: [64B pfx, context string, 0x00, handshake transcript hash]
 	//  - sig is remote peer's [Credential.Sign]. Treat as adversarial.
-	VerifyPeer(chainView CertChain, scheme uint16, peerIsServer bool, expectName, msg, sig []byte) error
+	VerifyPeer(chainView CertChain, scheme uint16, peerIsServer bool, expectName string, msg, sig []byte) error
 }
 
 // CertChain is a DER certificate chain ordered with server (leaf) certs first

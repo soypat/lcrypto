@@ -101,7 +101,7 @@ func main() {
 	// Roots are a pointer: boxing the slice would allocate. Configure rejects
 	// the garbage roots; VerifyPeer then fails unconfigured.
 	println(certVerifier.Configure(x509.VerifierConfig{Roots: &certs, Nanotime: nanotime, MaxPeerCerts: 4, Algorithms: algs[:]}) == nil)
-	println(certVerifier.VerifyPeer(&certs, x509.SchemeECDSAP256SHA256, true, modulus[:8], modulus[:], modulus[:]) == nil)
+	println(certVerifier.VerifyPeer(&certs, x509.SchemeECDSAP256SHA256, true, "example.com", modulus[:], modulus[:]) == nil)
 	// Signing: the key fails to parse, but Sign is reachable; the P-384 signer signs hedged.
 	println(cred.Configure(x509.CredentialConfig{Chain: &certs, Key: modulus[:], Rand: &rand, Signers: signers[:]}) == nil)
 	cred.Sign(sigBuf[:], modulus[:], x509.SchemeECDSAP256SHA256)
