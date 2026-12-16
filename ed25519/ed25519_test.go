@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	stded25519 "crypto/ed25519"
+	"crypto/sha512"
 	"encoding/hex"
 	"strings"
 	"testing"
@@ -170,4 +171,65 @@ func FuzzVerify(f *testing.F) {
 			t.Fatalf("got %v, crypto/ed25519 %v", got, want)
 		}
 	})
+}
+
+// TestSetExpanded checks an expanded key signs as its seed does, clamped or not.
+func TestSetExpanded(t *testing.T) {
+	for _, seedHex := range []string{
+		"9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+		"4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+	} {
+		var bySeed, byKey Signer
+		if err := bySeed.SetSeed(unhex(seedHex)); err != nil {
+			t.Fatal(err)
+		}
+		h := sha512.Sum512(unhex(seedHex))
+		for _, clamp := range []bool{false, true} {
+			if clamp {
+				h[0] &= 248
+				h[31] &= 63
+				h[31] |= 64
+			}
+			if err := byKey.SetExpanded(h[:]); err != nil {
+				t.Fatal(err)
+			}
+			want, _ := bySeed.PublicKey()
+			got, _ := byKey.PublicKey()
+			lcryptotest.Equal(t, "public key", got, want)
+			var sigSeed, sigKey [SignatureSize]byte
+			bySeed.Sign(sigSeed[:], []byte("expanded"))
+			byKey.Sign(sigKey[:], []byte("expanded"))
+			lcryptotest.Equal(t, "signature", sigKey[:], sigSeed[:])
+		}
+	}
+	var s Signer
+	if s.SetExpanded(make([]byte, ExpandedSize-1)) == nil {
+		t.Error("accepted short expanded key")
+	}
+	if _, err := s.PublicKey(); err == nil {
+		t.Error("kept a key after a failed SetExpanded")
+	}
+}
+
+// TestSetExpandedMeshCore checks the test client key pair of MeshCore, from
+// LocalIdentity::validatePrivateKey in https://github.com/meshcore-dev/MeshCore/blob/main/src/Identity.cpp
+func TestSetExpandedMeshCore(t *testing.T) {
+	var s Signer
+	key := unhex("7065e18fd9fabb70c1ed90dca19907de698c88b709ea146eafd93d9b830c7b60" +
+		"c4681193c79bbc39945ba8064104bb618f8fd7a84a0af6f57033d6e8ddcd6471")
+	if allocs := testing.AllocsPerRun(5, func() {
+		if err := s.SetExpanded(key); err != nil {
+			t.Fatal(err)
+		}
+	}); allocs != 0 {
+		t.Errorf("allocated %v times per run", allocs)
+	}
+	pub, _ := s.PublicKey()
+	lcryptotest.Equal(t, "public key", pub, unhex("1ec77175b0918ed206f9ae04ec136d6d5d4315bb26305427f645b492e9350c10"))
+	var sig [SignatureSize]byte
+	s.Sign(sig[:], []byte("meshcore"))
+	var v Verifier
+	if err := v.Verify(pub, []byte("meshcore"), sig[:]); err != nil {
+		t.Fatal(err)
+	}
 }

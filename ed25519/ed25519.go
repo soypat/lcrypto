@@ -18,6 +18,7 @@ const (
 	SeedSize      = 32     // Private key seed, RFC 8032's private key.
 	PublicKeySize = 32
 	SignatureSize = 64
+	ExpandedSize  = 64 // Private key as the SHA-512 of its seed.
 )
 
 var (
@@ -39,6 +40,18 @@ type Signer struct {
 func (s *Signer) SetSeed(seed []byte) error {
 	s.Zeroize()
 	if err := s.priv.SetSeed(seed); err != nil {
+		s.Zeroize()
+		return err
+	}
+	s.hasKey = true
+	return nil
+}
+
+// SetExpanded sets the private key from its 64 byte expanded form, the SHA-512
+// of a seed, as some implementations keep keys. Sign then works as with SetSeed.
+func (s *Signer) SetExpanded(key []byte) error {
+	s.Zeroize()
+	if err := s.priv.SetExpanded(key); err != nil {
 		s.Zeroize()
 		return err
 	}

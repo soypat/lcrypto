@@ -504,11 +504,19 @@ func keccakF1600Words(a *[25]uint64) {`,
 		DropDecls: []string{"fipsPCT", "pairwiseTest"}, // Pairwise consistency test of key generation, which is not ported.
 		KeepDecls: []string{
 			"seedSize", "publicKeySize", "privateKeySize", "signatureSize", "sha512Size",
-			"PrivateKey", "PublicKey", "newPrivateKeyFromSeed", "precomputePrivateKey", "newPublicKey",
+			"PrivateKey", "PublicKey", "newPrivateKeyFromSeed", "precomputePrivateKey", "setExpanded", "newPublicKey",
 			"domPrefixPure", "sign", "signWithDom", "verify", "verifyWithDom",
 		},
 		Patches: []patch{
 			{File: "cast.go", Old: "NewPublicKey(k.PublicKey())", New: "newPublicKey(new(PublicKey), k.PublicKeyBytes()[:])", Count: 2},
+			// Keys kept as the SHA-512 of their seed, such as MeshCore's, start from setExpanded.
+			{
+				File: "ed25519.go", Decl: "precomputePrivateKey",
+				Old: "\th := hs.Sum(make([]byte, 0, sha512Size))\n\n\ts, err := priv.s.SetBytesWithClamping(h[:32])",
+				New: "\th := hs.Sum(make([]byte, 0, sha512Size))\n\tsetExpanded(priv, h)\n}\n\n" +
+					"// setExpanded sets priv from h, the SHA-512 of a seed. The seed is not needed.\n" +
+					"func setExpanded(priv *PrivateKey, h []byte) {\n\ts, err := priv.s.SetBytesWithClamping(h[:32])",
+			},
 			{File: "ed25519.go", Old: "\tprefix [sha512Size / 2]byte\n", New: "\tprefix [sha512Size / 2]byte\n\tsc     edwards25519.Scratch\n"},
 			{File: "ed25519.go", Old: "\taBytes [32]byte\n", New: "\taBytes [32]byte\n\tsc     edwards25519.Scratch\n"},
 			{File: "ed25519.go", Old: "(&edwards25519.Point{}).ScalarBaseMult(s)", New: "(&edwards25519.Point{}).ScalarBaseMultScratch(s, &priv.sc)"},

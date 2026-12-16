@@ -71,7 +71,11 @@ func precomputePrivateKey(priv *PrivateKey) {
 	hArr := &priv.scratch.digest
 	*hArr = [sha512Size]byte{}
 	h := hs.Sum(hArr[:0])
+	setExpanded(priv, h) // lcryptogen: patch
+}
 
+// setExpanded sets priv from h, the SHA-512 of a seed. The seed is not needed.
+func setExpanded(priv *PrivateKey, h []byte) { // lcryptogen: patch
 	s, err := priv.s.SetBytesWithClamping(h[:32])
 	if err != nil {
 		panic("ed25519: internal error: setting scalar failed")

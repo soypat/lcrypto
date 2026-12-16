@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/soypat/lcrypto"
+	"github.com/soypat/lcrypto/internal/std/field"
 	"github.com/soypat/lcrypto/internal/std/x25519"
 )
 
@@ -77,6 +78,22 @@ func (x *Exchanger) ClientShared(dstShared, serverShare []byte) (int, error) {
 		return 0, err
 	}
 	return SharedSize, nil
+}
+
+// PublicFromEd25519 writes the X25519 public key of the Ed25519 public key edPub
+// to dst, by the birational map of RFC 7748 section 4.1.
+func PublicFromEd25519(dst, edPub []byte) (int, error) {
+	if len(dst) < ShareSize {
+		return 0, io.ErrShortBuffer
+	} else if len(edPub) != ShareSize {
+		return 0, errShareSize
+	}
+	var u field.Element
+	if _, err := u.MontgomeryFromEdwardsY(edPub); err != nil {
+		return 0, errShareSize
+	}
+	u.BytesTo((*[32]byte)(dst))
+	return ShareSize, nil
 }
 
 // Zeroize wipes the private key.
