@@ -294,8 +294,8 @@ var packages = []pkgSpec{
 	},
 	{
 		Src: "go:crypto/internal/fips140/aes/gcm", Dst: "gcm",
-		DropFiles: []string{"cast.go", "cmac.go", "ctrkdf.go", "gcm_nonces.go"}, // The CAST is of the counter KDF.
-		DropDecls: []string{"GHASH"},                                            // Returns an escaping slice.
+		DropFiles: []string{"cast.go", "ctrkdf.go", "gcm_nonces.go"}, // The CAST is of the counter KDF.
+		DropDecls: []string{"GHASH"},                                 // Returns an escaping slice.
 		Patches: []patch{
 			// Range-over-func iterator: its closure and captured state are heap allocated by TinyGo.
 			{
