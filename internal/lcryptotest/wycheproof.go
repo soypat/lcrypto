@@ -70,6 +70,37 @@ func WycheproofAEAD(t *testing.T, file string, newCipher func() lcrypto.AEADCiph
 	}
 }
 
+// WycheproofMAC runs the Wycheproof MAC vectors of file, such as
+// "aes_cmac_test.json", against mac. Invalid vectors whose key rekey rejects
+// are skipped. Tags shorter than 16 bytes are compared on their prefix.
+func WycheproofMAC(t *testing.T, file string, rekey func(key []byte) error, mac func(m []byte) [16]byte) {
+	var testdata wycheproof.MacTestSchemaV1Json
+	wycheproof.LoadVectorFile(t, file, &testdata)
+	var tested int
+	for _, tg := range testdata.TestGroups {
+		for _, tv := range tg.Tests {
+			t.Run(wycheproof.TestName(file, tv), func(t *testing.T) {
+				if err := rekey(wycheproof.MustDecodeHex(tv.Key)); err != nil {
+					if tv.Result == wycheproof.ResultValid {
+						t.Fatalf("valid key rejected: %v", err)
+					}
+					return
+				}
+				tested++
+				tag := wycheproof.MustDecodeHex(tv.Tag)
+				got := mac(wycheproof.MustDecodeHex(tv.Msg))
+				match := len(tag) <= len(got) && bytes.Equal(got[:len(tag)], tag)
+				if wantPass := wycheproof.ShouldPass(t, tv.Result, tv.Flags, nil); match != wantPass {
+					t.Errorf("tag %x, want %x, valid %v", got, tag, wantPass)
+				}
+			})
+		}
+	}
+	if tested == 0 {
+		t.Errorf("%s: no vector had a key the MAC accepts", file)
+	}
+}
+
 // WycheproofX25519 runs the Wycheproof X25519 vectors against exchangers from
 // newX, as crypto/ecdh's TestX25519ECDHWycheproof does. See [WycheproofECDH].
 func WycheproofX25519(t *testing.T, newX func() lcrypto.Exchanger) {

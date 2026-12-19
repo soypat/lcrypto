@@ -219,7 +219,7 @@ var vectorSuites = []vectorSuite{
 		Module: "github.com/c2sp/wycheproof", Version: "v0.0.0-20260625212325-ee7b4f7e6119",
 		Pin: "go:crypto/internal/cryptotest/wycheproof/schemaversion.go", Dir: "wycheproof",
 		Files: prefixed("testvectors_v1/",
-			"aes_gcm_test.json", "chacha20_poly1305_test.json",
+			"aes_gcm_test.json", "aes_cmac_test.json", "chacha20_poly1305_test.json",
 			"x25519_test.json", "ecdh_secp256r1_ecpoint_test.json",
 			"ecdsa_secp256r1_sha256_test.json", "ecdsa_secp256r1_sha512_test.json",
 			"ecdsa_secp256r1_sha3_256_test.json", "ecdsa_secp256r1_sha3_512_test.json",
@@ -294,8 +294,8 @@ var packages = []pkgSpec{
 	},
 	{
 		Src: "go:crypto/internal/fips140/aes/gcm", Dst: "gcm",
-		DropFiles: []string{"cast.go", "cmac.go", "ctrkdf.go", "gcm_nonces.go"}, // The CAST is of the counter KDF.
-		DropDecls: []string{"GHASH"},                                            // Returns an escaping slice.
+		DropFiles: []string{"cast.go", "ctrkdf.go", "gcm_nonces.go"}, // The CAST is of the counter KDF.
+		DropDecls: []string{"GHASH"},                                 // Returns an escaping slice.
 		Patches: []patch{
 			// Range-over-func iterator: its closure and captured state are heap allocated by TinyGo.
 			{

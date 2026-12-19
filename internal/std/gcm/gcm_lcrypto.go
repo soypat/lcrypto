@@ -17,3 +17,16 @@ func (g *GCM) Rekey(key []byte) error {
 
 // Zeroize wipes the expanded key and all derived state.
 func (g *GCM) Zeroize() { *g = GCM{} }
+
+// Rekey installs an AES key, reusing c's memory. On error c is left zeroed.
+func (c *CMAC) Rekey(key []byte) error {
+	c.Zeroize()
+	if err := aes.InitBlock(&c.b, key); err != nil {
+		return err
+	}
+	c.deriveSubkeys()
+	return nil
+}
+
+// Zeroize wipes the expanded key and subkeys.
+func (c *CMAC) Zeroize() { *c = CMAC{} }
