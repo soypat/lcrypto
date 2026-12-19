@@ -2,8 +2,8 @@
 // TLS_AES_128_GCM_SHA256 and TLS_AES_256_GCM_SHA384 as an [lcrypto.AEADCipher].
 //
 // The implementation is the Go standard library's generic (pure Go) AES-GCM,
-// ported by lcryptogen. It is not constant time on platforms where the
-// standard library would use assembly instead.
+// ported by lcryptogen. It uses lookup tables indexed by key and data,
+// so it is not constant time on CPUs with data or flash caches.
 package aesgcm
 
 import (
