@@ -499,7 +499,10 @@ func (ts *typedState) register(pkg *types.Package, info *types.Info, files map[*
 			continue
 		}
 		for _, d := range f.Decls {
-			fd := d.(*ast.FuncDecl)
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
 			obj := info.Defs[fd.Name].(*types.Func)
 			sig := obj.Signature()
 			var kind variantKind
